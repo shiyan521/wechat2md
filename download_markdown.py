@@ -8,7 +8,7 @@
   - 标题+链接（### 标题\n链接）
 """
 
-import sys, os, re, ssl, time, platform, subprocess
+import sys, os, re, ssl, time, platform, subprocess, hashlib, base64
 import urllib.request
 import urllib.error
 import html as html_mod
@@ -154,6 +154,111 @@ def sanitize_filename(name):
     name = re.sub(r'[\\/:*?"<>|]', '_', name)
     return name[:100].strip()
 
+def url_key(url):
+    """按文章 ID 归一化链接，用于去重"""
+    m = re.search(r'/s/([A-Za-z0-9_\-=]+)', url)
+    if m:
+        return 's:' + m.group(1)
+    m = re.search(r'sn=([A-Za-z0-9_\-=]+)', url)
+    if m:
+        return 'sn:' + m.group(1)
+    return url
+
+def collect_existing_links(out_dir):
+    """扫描输出目录已导出的 md，返回原文链接 key 集合（增量去重）"""
+    seen = set()
+    if not os.path.isdir(out_dir):
+        return seen
+    for fn in os.listdir(out_dir):
+        if not fn.endswith('.md'):
+            continue
+        try:
+            with open(os.path.join(out_dir, fn), encoding='utf-8', errors='replace') as f:
+                head = f.read(3000)
+        except OSError:
+            continue
+        for m in re.finditer(r'>\s*原文链接：\s*(\S+)', head):
+            seen.add(url_key(m.group(1)))
+    return seen
+
+def guess_image_ext(img_url):
+    """从 URL 推断图片扩展名：优先 wx_fmt 参数，其次路径后缀"""
+    m = re.search(r'wx_fmt=(\w+)', img_url)
+    if m:
+        ext = m.group(1).lower().replace('jpeg', 'jpg')
+        if ext in ('png', 'jpg', 'gif', 'webp', 'bmp'):
+            return '.' + ext
+    m = re.search(r'\.(png|jpe?g|gif|webp|bmp)(?:[?&#]|$)', img_url, re.IGNORECASE)
+    if m:
+        return '.' + m.group(1).lower().replace('jpeg', 'jpg')
+    return '.png'
+
+def download_image(img_url, images_dir):
+    """下载单张图片到 images_dir，返回文件名；失败返回 None"""
+    ext = guess_image_ext(img_url)
+    fname = hashlib.md5(img_url.encode('utf-8')).hexdigest()[:16] + ext
+    fpath = os.path.join(images_dir, fname)
+    if os.path.exists(fpath) and os.path.getsize(fpath) > 0:
+        return fname  # 已下载过，直接复用
+
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
+                      'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Referer': 'https://mp.weixin.qq.com/',
+    }
+    req = urllib.request.Request(img_url, headers=headers)
+    with urllib.request.urlopen(req, timeout=15, context=ctx) as resp:
+        data = resp.read()
+    if not data:
+        return None
+    os.makedirs(images_dir, exist_ok=True)
+    with open(fpath, 'wb') as f:
+        f.write(data)
+    return fname
+
+def localize_images(body, images_dir):
+    """
+    把正文中 ![](url) 的远程图片下载到 images/，替换为相对路径。
+    失败或非 http 链接保留原样。返回 (新正文, 下载成功数)。
+    """
+    img_re = re.compile(r'!\[\]\(([^)]+)\)')
+    success_count = 0
+
+    def repl(m):
+        nonlocal success_count
+        url = m.group(1).strip()
+        # 内联 base64 图片：解码落盘
+        if url.startswith('data:image/'):
+            dm = re.match(r'data:image/(\w+);base64,([A-Za-z0-9+/=\s]+)', url)
+            if dm:
+                ext = dm.group(1).lower().replace('jpeg', 'jpg')
+                try:
+                    data = base64.b64decode(dm.group(2))
+                    fname = hashlib.md5(url.encode('utf-8')).hexdigest()[:16] + '.' + ext
+                    os.makedirs(images_dir, exist_ok=True)
+                    fpath = os.path.join(images_dir, fname)
+                    if not (os.path.exists(fpath) and os.path.getsize(fpath) > 0):
+                        with open(fpath, 'wb') as f:
+                            f.write(data)
+                    success_count += 1
+                    return f'![](images/{fname})'
+                except Exception:
+                    return m.group(0)
+            return m.group(0)
+        if not url.startswith('http'):
+            return m.group(0)  # 已本地化或非网络图
+        fname = download_image(url, images_dir)
+        if fname:
+            success_count += 1
+            return f'![](images/{fname})'
+        return m.group(0)  # 下载失败，保留远程链接
+
+    new_body = img_re.sub(repl, body)
+    return new_body, success_count
+
 def read_urls(filepath):
     """
     读取 URL 列表，支持混合格式（逐行解析，标题标记下一行的 URL）:
@@ -212,19 +317,24 @@ def default_out_dir():
 
 def main():
     if len(sys.argv) < 2:
-        print("用法: python3 download_markdown.py <urls文件> [输出目录]")
+        print("用法: python3 download_markdown.py <urls文件> [输出目录] [--force]")
         print()
         if OS == 'Windows':
             print("示例:")
             print("  python download_markdown.py wechat_urls.txt")
             print("  python download_markdown.py wechat_urls.txt .\\wechat_md")
+            print("  python download_markdown.py wechat_urls.txt .\\wechat_md --force   # 忽略去重，强制重下")
         else:
             print("示例:")
             print("  python3 download_markdown.py ~/Desktop/wechat_urls.txt ./wechat_md")
+            print("  python3 download_markdown.py ~/Desktop/wechat_urls.txt ./wechat_md --force   # 忽略去重，强制重下")
         sys.exit(1)
 
     urls_file = sys.argv[1]
-    out_dir = sys.argv[2] if len(sys.argv) > 2 else default_out_dir()
+    args = sys.argv[2:]
+    force = '--force' in args
+    args = [a for a in args if a != '--force']
+    out_dir = args[0] if args else default_out_dir()
 
     if not os.path.exists(urls_file):
         print(f"❌ 文件不存在: {urls_file}")
@@ -233,6 +343,20 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
 
     entries = read_urls(urls_file)
+    total = len(entries)
+
+    # 增量去重：跳过已导出的链接
+    if not force:
+        seen = collect_existing_links(out_dir)
+        if seen:
+            new_entries = [e for e in entries if url_key(e[1]) not in seen]
+            skipped = total - len(new_entries)
+            if skipped:
+                print(f"⏭️  跳过 {skipped}/{total} 篇（已导出过）。如需重下加 --force")
+            entries = new_entries
+        if not entries:
+            print("✅ 全部文章都已导出，无需下载。")
+            return
     total = len(entries)
 
     print(f"共 {total} 篇文章，开始下载...")
@@ -265,6 +389,12 @@ def main():
                 # 正文提取失败，可能被隐藏了
                 print(f"  ⚠️  正文提取失败，保存链接信息")
                 body = f"（正文提取失败，请手动访问原文）\n\n原文链接：{url}"
+            else:
+                # 图片本地化：下载到 out_dir/images/，替换为相对路径
+                images_dir = os.path.join(out_dir, 'images')
+                body, img_count = localize_images(body, images_dir)
+                if img_count:
+                    print(f"  🖼️  图片本地化 {img_count} 张")
 
             # 生成文件名和路径
             fname = sanitize_filename(title) + '.md'
