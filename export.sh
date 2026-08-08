@@ -5,22 +5,21 @@
 #  用法:
 #    chmod +x export.sh
 #    ./export.sh
+#
+#  流程（全部自动）:
+#    启动 → 复制链接 → Ctrl+C → 自动下载 → 自动打开文件夹
 # ============================================================
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
-URLS_FILE="$HOME/Desktop/wechat_urls.txt"
-OUT_DIR="$HOME/Desktop/wechat_md"
 
 echo "============================================"
 echo "  微信收藏 → Markdown 批量导出"
 echo "============================================"
 echo ""
-echo "Phase 1: 收集链接"
-echo "----------------------------------------"
-echo ""
-echo "接下来请操作微信："
+echo "请操作微信："
 echo "  收藏 → 右键文章 → 复制链接（逐一操作）"
 echo "  全部完成后切回这里按 Ctrl+C"
+echo "  （Ctrl+C 后自动下载，下载完自动打开文件夹）"
 echo ""
 
 # 自动检测 Python 3
@@ -44,30 +43,13 @@ fi
 echo "[检测到: $PYTHON]"
 echo ""
 
+# monitor 内已内置完整流程：收集 → Ctrl+C 收尾 → 自动下载 → 自动打开文件夹
 # Ctrl+C 退出码 130，其他错误退出码非零
 $PYTHON "$DIR/clipboard_monitor.py"
 PHASE1_EXIT=$?
 
 if [ $PHASE1_EXIT -ne 0 ] && [ $PHASE1_EXIT -ne 130 ]; then
     echo ""
-    echo "❌ Phase 1 异常退出（错误码: $PHASE1_EXIT）"
+    echo "❌ 异常退出（错误码: $PHASE1_EXIT）"
     exit $PHASE1_EXIT
 fi
-
-echo ""
-echo "Phase 2: 下载 Markdown"
-echo "----------------------------------------"
-$PYTHON "$DIR/download_markdown.py" "$URLS_FILE" "$OUT_DIR"
-
-echo ""
-echo "============================================"
-echo "  完成！"
-echo "  文件位置: $OUT_DIR"
-echo "============================================"
-
-# 自动打开文件夹（跨平台）
-case "$(uname)" in
-    Darwin) open "$OUT_DIR" ;;
-    Linux)  xdg-open "$OUT_DIR" 2>/dev/null || echo "  终端打开: xdg-open '$OUT_DIR'" ;;
-    *)      echo "  打开文件夹: $OUT_DIR" ;;
-esac

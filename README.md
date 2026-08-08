@@ -28,6 +28,10 @@ chmod +x export.sh
 ./export.sh
 ```
 
+启动后只需：**复制链接（逐篇）→ Ctrl+C → 自动下载 → 自动打开文件夹**，无需其他命令。
+
+> 💡 可选：在 `~/.zshrc` 加一行 `alias wxc='python3 /path/to/clipboard_monitor.py'`，之后任意目录敲 `wxc` 即可启动。
+
 ### Windows
 
 双击 `step1_collect.bat` 收集链接，再双击 `step2_download.bat` 下载 Markdown。
@@ -46,7 +50,7 @@ python download_markdown.py %USERPROFILE%\Desktop\wechat_urls.txt %USERPROFILE%\
 1. 运行脚本 → 终端显示「等待复制链接…」
 2. 微信 → 收藏 → **右键**文章 → **复制链接**（逐篇操作）
 3. 每篇自动显示标题 ✅ 全部完成后按 `Ctrl+C`
-4. 脚本自动批量下载为 Markdown
+4. **自动开始下载**（已导出的自动跳过），下载完**自动打开文件夹**
 
 完成后打开文件夹：
 

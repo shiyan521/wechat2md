@@ -315,30 +315,18 @@ def default_out_dir():
         return os.path.expanduser("~/Desktop/wechat_md")
 
 
-def main():
-    if len(sys.argv) < 2:
-        print("用法: python3 download_markdown.py <urls文件> [输出目录] [--force]")
-        print()
-        if OS == 'Windows':
-            print("示例:")
-            print("  python download_markdown.py wechat_urls.txt")
-            print("  python download_markdown.py wechat_urls.txt .\\wechat_md")
-            print("  python download_markdown.py wechat_urls.txt .\\wechat_md --force   # 忽略去重，强制重下")
-        else:
-            print("示例:")
-            print("  python3 download_markdown.py ~/Desktop/wechat_urls.txt ./wechat_md")
-            print("  python3 download_markdown.py ~/Desktop/wechat_urls.txt ./wechat_md --force   # 忽略去重，强制重下")
-        sys.exit(1)
-
-    urls_file = sys.argv[1]
-    args = sys.argv[2:]
-    force = '--force' in args
-    args = [a for a in args if a != '--force']
-    out_dir = args[0] if args else default_out_dir()
+def run_download(urls_file, out_dir=None, force=False, open_when_done=True):
+    """
+    核心下载流程（可被 clipboard_monitor 直接调用）：
+    读链接 → 增量去重 → 下载 → 图片本地化 → 写 md → 自动打开文件夹
+    返回成功篇数。
+    """
+    if out_dir is None:
+        out_dir = default_out_dir()
 
     if not os.path.exists(urls_file):
         print(f"❌ 文件不存在: {urls_file}")
-        sys.exit(1)
+        return 0
 
     os.makedirs(out_dir, exist_ok=True)
 
@@ -356,7 +344,7 @@ def main():
             entries = new_entries
         if not entries:
             print("✅ 全部文章都已导出，无需下载。")
-            return
+            return 0
     total = len(entries)
 
     print(f"共 {total} 篇文章，开始下载...")
@@ -439,8 +427,32 @@ def main():
     else:
         print(f"   {open_cmd} \"{os.path.abspath(out_dir)}\"")
     print()
-    # 自动打开（可注释掉如果不需要）
-    open_folder(os.path.abspath(out_dir))
+    if open_when_done:
+        open_folder(os.path.abspath(out_dir))
+    return success
+
+
+def main():
+    if len(sys.argv) < 2:
+        print("用法: python3 download_markdown.py <urls文件> [输出目录] [--force]")
+        print()
+        if OS == 'Windows':
+            print("示例:")
+            print("  python download_markdown.py wechat_urls.txt")
+            print("  python download_markdown.py wechat_urls.txt .\\wechat_md")
+            print("  python download_markdown.py wechat_urls.txt .\\wechat_md --force   # 忽略去重，强制重下")
+        else:
+            print("示例:")
+            print("  python3 download_markdown.py ~/Desktop/wechat_urls.txt ./wechat_md")
+            print("  python3 download_markdown.py ~/Desktop/wechat_urls.txt ./wechat_md --force   # 忽略去重，强制重下")
+        sys.exit(1)
+
+    urls_file = sys.argv[1]
+    args = sys.argv[2:]
+    force = '--force' in args
+    args = [a for a in args if a != '--force']
+    out_dir = args[0] if args else None
+    run_download(urls_file, out_dir, force=force)
 
 if __name__ == '__main__':
     main()

@@ -119,6 +119,65 @@ def url_key(url):
 
 # ========== 主流程 ==========
 
+def finish(entries):
+    """Ctrl+C 收尾：重试标题 → 写文件 → 自动启动下载 → 自动打开文件夹"""
+    print()
+    print(f"  📄 共收集 {len(entries)} 篇")
+    print()
+
+    # 重试失败的标题
+    retry_count = 0
+    for i, (t, url) in enumerate(entries):
+        if t is None:
+            print(f"  [{i+1}] 重试标题...", end=' ', flush=True)
+            try:
+                with ThreadPoolExecutor(max_workers=1) as ex:
+                    future = ex.submit(fetch_title, url, 12)
+                    t = future.result(timeout=15)
+            except Exception:
+                pass
+            if t:
+                entries[i] = (t, url)
+                print(f"✅ {t}")
+                retry_count += 1
+            else:
+                print(f"❌ 仍然失败")
+            time.sleep(0.3)
+
+    if retry_count:
+        print(f"  🔄 重试成功 {retry_count} 篇")
+    print()
+
+    # 写入文件
+    missing = 0
+    with open(OUTPUT, 'w') as f:
+        for title, url in entries:
+            if title:
+                f.write(f"### {title}\n{url}\n\n")
+            else:
+                f.write(f"{url}\n\n")
+                missing += 1
+
+    print("=" * 55)
+    print(f"  ✅ {len(entries)} 篇文章已保存")
+    if missing:
+        print(f"  ⚠️  {missing} 篇未能获取标题（链接已保存）")
+    print(f"  📄 {OUTPUT}")
+    print("=" * 55)
+
+    # 自动启动下载（下载完自动打开文件夹）
+    if not entries:
+        print("\n  ⚠️  未收集到任何链接，跳过下载。")
+        return
+    print("\n  🚀 自动开始下载（已导出的自动跳过）...")
+    print()
+    try:
+        from download_markdown import run_download, default_out_dir
+        run_download(OUTPUT, default_out_dir())
+    except Exception as e:
+        print(f"  ❌ 自动下载失败: {e}")
+        print("  可手动执行: python3 download_markdown.py <urls文件> [输出目录]")
+
 def main():
     with open(OUTPUT, 'w') as f:
         f.write('')
@@ -133,7 +192,7 @@ def main():
     print()
     print("  操作：微信收藏 → 右键文章 → 复制链接")
     print("  效果：每篇自动显示标题 + 链接")
-    print("  结束：全部完成后按 Ctrl+C")
+    print("  结束：全部完成后按 Ctrl+C（自动开始下载）")
     print()
 
     try:
@@ -177,49 +236,7 @@ def main():
             entries.append((title, url))
 
     except KeyboardInterrupt:
-        print()
-        print(f"  📄 共收集 {len(entries)} 篇")
-        print()
-
-        # 重试失败的标题
-        retry_count = 0
-        for i, (t, url) in enumerate(entries):
-            if t is None:
-                print(f"  [{i+1}] 重试标题...", end=' ', flush=True)
-                try:
-                    with ThreadPoolExecutor(max_workers=1) as ex:
-                        future = ex.submit(fetch_title, url, 12)
-                        t = future.result(timeout=15)
-                except Exception:
-                    pass
-                if t:
-                    entries[i] = (t, url)
-                    print(f"✅ {t}")
-                    retry_count += 1
-                else:
-                    print(f"❌ 仍然失败")
-                time.sleep(0.3)
-
-        if retry_count:
-            print(f"  🔄 重试成功 {retry_count} 篇")
-        print()
-
-        # 写入文件
-        missing = 0
-        with open(OUTPUT, 'w') as f:
-            for title, url in entries:
-                if title:
-                    f.write(f"### {title}\n{url}\n\n")
-                else:
-                    f.write(f"{url}\n\n")
-                    missing += 1
-
-        print("=" * 55)
-        print(f"  ✅ {len(entries)} 篇文章已保存")
-        if missing:
-            print(f"  ⚠️  {missing} 篇未能获取标题（链接已保存）")
-        print(f"  📄 {OUTPUT}")
-        print("=" * 55)
+        finish(entries)
 
 
 if __name__ == '__main__':
