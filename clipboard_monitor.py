@@ -174,11 +174,16 @@ def finish(entries):
     try:
         from download_markdown import run_download, default_out_dir
         run_download(OUTPUT, default_out_dir())
+    except KeyboardInterrupt:
+        print("\n  ⏹️  下载已中断（链接已保存，已下载的不会重复下载）")
+        print("     再次敲 wxc 可继续，或按 Enter 进入下一批。")
+        raise
     except Exception as e:
         print(f"  ❌ 自动下载失败: {e}")
         print("  可手动执行: python3 download_markdown.py <urls文件> [输出目录]")
 
-def main():
+def collect_once():
+    """收集一批链接：监听剪贴板 → Ctrl+C 收尾（自动下载）"""
     with open(OUTPUT, 'w') as f:
         f.write('')
 
@@ -237,6 +242,26 @@ def main():
 
     except KeyboardInterrupt:
         finish(entries)
+
+
+def main():
+    """循环收集：每批 Ctrl+C 自动下载后，按 Enter 继续下一批，q 退出"""
+    while True:
+        try:
+            collect_once()
+        except KeyboardInterrupt:
+            # 下载中途按 Ctrl+C：finish 已打印提示，这里干净退出
+            break
+        # 询问是否继续（下载已在 finish 内完成）
+        try:
+            again = input("\n👉 按 Enter 继续收集下一批（或输入 q 退出）: ")
+        except (KeyboardInterrupt, EOFError):
+            print("\n👋 已退出。下次随时敲 wxc 重新开始。")
+            break
+        if again.strip().lower() in ('q', 'quit', 'exit'):
+            print("👋 已退出。下次随时敲 wxc 重新开始。")
+            break
+        print()
 
 
 if __name__ == '__main__':

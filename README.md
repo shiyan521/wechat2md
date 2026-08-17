@@ -30,6 +30,8 @@ chmod +x export.sh
 
 启动后只需：**复制链接（逐篇）→ Ctrl+C → 自动下载 → 自动打开文件夹**，无需其他命令。
 
+一批完成后按 **Enter 继续下一批**（重新进入监听），输入 `q` 才退出——一个终端窗口可一直挂着用。
+
 > 💡 可选：在 `~/.zshrc` 加一行 `alias wxc='python3 /path/to/clipboard_monitor.py'`，之后任意目录敲 `wxc` 即可启动。
 
 ### Windows
