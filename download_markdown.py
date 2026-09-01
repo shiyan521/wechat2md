@@ -77,6 +77,19 @@ def extract_author(html_text):
                 return author
     return None
 
+def extract_cover(html_text):
+    """提取文章封面图 URL（og:image / msg_cdn_url）"""
+    patterns = [
+        r'<meta[^>]*property="og:image"[^>]*content="([^"]+)"',
+        r'<meta[^>]*content="([^"]+)"[^>]*property="og:image"',
+        r'var\s+msg_cdn_url\s*=\s*[\'"]([^\'"]+)[\'"]',
+    ]
+    for pat in patterns:
+        m = re.search(pat, html_text)
+        if m:
+            return html_mod.unescape(m.group(1).strip())
+    return None
+
 def extract_body(html_text):
     """提取正文并转为 Markdown"""
     # 先试 js_content
@@ -383,6 +396,25 @@ def run_download(urls_file, out_dir=None, force=False, open_when_done=True):
                 body, img_count = localize_images(body, images_dir)
                 if img_count:
                     print(f"  🖼️  图片本地化 {img_count} 张")
+
+            # 封面图：下载到 封面图/ 目录，按标题命名（失败不影响正文导出）
+            try:
+                cover_url = extract_cover(raw)
+                if cover_url:
+                    covers_dir = os.path.join(out_dir, '封面图')
+                    ext = guess_image_ext(cover_url)
+                    base = sanitize_filename(title) or 'cover'
+                    cpath = os.path.join(covers_dir, base + ext)
+                    c = 1
+                    while os.path.exists(cpath):
+                        cpath = os.path.join(covers_dir, f'{base}_{c}{ext}')
+                        c += 1
+                    data = download_image(cover_url, covers_dir)
+                    if data:
+                        os.replace(os.path.join(covers_dir, data), cpath)
+                        print(f"  🎨 封面已保存")
+            except Exception:
+                pass
 
             # 生成文件名和路径
             fname = sanitize_filename(title) + '.md'
