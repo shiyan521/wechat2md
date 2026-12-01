@@ -17,9 +17,7 @@ OS = platform.system()  # 'Darwin' / 'Windows' / 'Linux'
 
 def fetch_page(url, timeout=15):
     """抓取微信文章页面 HTML"""
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    ctx = ssl.create_default_context()  # 保留默认 TLS 证书与主机名校验（原版曾关闭，已修复）
 
     headers = {
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
@@ -214,9 +212,7 @@ def download_image(img_url, images_dir):
     if os.path.exists(fpath) and os.path.getsize(fpath) > 0:
         return fname  # 已下载过，直接复用
 
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    ctx = ssl.create_default_context()  # 保留默认 TLS 证书与主机名校验（原版曾关闭，已修复）
     headers = {
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
                       'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -328,7 +324,7 @@ def default_out_dir():
         return os.path.expanduser("~/Desktop/wechat_md")
 
 
-def run_download(urls_file, out_dir=None, force=False, open_when_done=True):
+def run_download(urls_file, out_dir=None, force=False, open_when_done=False):  # 默认不自动打开输出目录（已修复）
     """
     核心下载流程（可被 clipboard_monitor 直接调用）：
     读链接 → 增量去重 → 下载 → 图片本地化 → 写 md → 自动打开文件夹
